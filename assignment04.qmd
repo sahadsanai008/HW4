@@ -1,0 +1,307 @@
+---
+title: "Assignment 4: Layers and Exploratory Data Analysis"
+subtitle: "R for Data Analysis"
+author: "SAHADSANAI HWANHO (690632042)"
+date: today
+format:
+  html:
+    toc: true
+    code-tools: true
+editor:
+  markdown:
+    wrap: 72
+---
+
+## Instructions
+
+1.  Save this file in your **r-course** project folder (next to
+    `week04_layers_eda.R`) and open the project first.
+2.  Change `author` at the top of this file to your name and student ID.
+3.  Write your code inside the empty code chunks. Write your answers
+    where you see **Answer:**.
+4.  Click **Render** often. If it does not render, it will not be
+    graded.
+5.  When you finish, publish the rendered HTML to Posit Connect Cloud
+    and submit the link (Assignment 4).
+
+Total: 10 points. Data: daily PM2.5 (µg/m³), January–May, for areas of
+Chiang Mai -- the same cleaned file as Week 3 and Week 4.
+
+```{r}
+#| label: setup
+#| message: false
+
+library(tidyverse)
+
+if (!file.exists("data/cm_pm25_clean.csv")) {
+  download.file(
+    "https://raw.githubusercontent.com/trasapong/R/main/data/cm_pm25_clean.csv",
+    destfile = "data/cm_pm25_clean.csv",
+    mode = "wb"
+  )
+}
+
+# Thailand's PM2.5 levels and their official colors (from Week 4)
+level_colors <- c(
+  "very good"               = "deepskyblue",
+  "good"                    = "green3",
+  "moderate"                = "yellow",
+  "starts to affect health" = "orange",
+  "affects health"          = "red"
+)
+```
+
+## Your birthday (do this first)
+
+Use the **same** birth month and day as in Assignment 3, so you work with
+the same year of data again.
+
+```{r}
+#| label: birthday
+
+my_month <- 10  # change to your birth month (1-12)
+my_day   <- 8   # change to your birth day   (1-31)
+
+years   <- c(2019, 2020, 2021, 2022, 2023, 2025)
+my_year <- years[(my_month + my_day) %% 6 + 1]
+my_year
+```
+
+------------------------------------------------------------------------
+
+## Q1. Your data (1 point)
+
+1.  Read `data/cm_pm25_clean.csv` and keep only the rows of `my_year`.
+    Save the result as `pm_my`.
+2.  Add a column `level` with `cut()`, exactly as in Week 4 section 1.4
+    (breaks `0, 15, 25, 37.5, 75, Inf` and the five labels in
+    `level_colors`).
+
+```{r}
+#| label: q1
+
+pm_my <- read_csv("data/cm_pm25_clean.csv", show_col_types = FALSE) |>
+  filter(year == my_year) |>
+  mutate(level = cut(pm25,
+                     breaks = c(0, 15, 25, 37.5, 75, Inf),
+                     labels = names(level_colors)))
+
+n_red <- sum(pm_my$level == "affects health", na.rm = TRUE)
+count(pm_my, level)
+```
+
+**Answer:** ในปี `r my_year` มี `r n_red` วัน (แถว) ที่อยู่ในระดับ "affects health" (มากกว่า 75 µg/m³) โดยนับรวมทุกพื้นที่ (1 แถว = 1 พื้นที่ใน 1 วัน)
+
+------------------------------------------------------------------------
+
+## Q2. Mapping or setting? (1 point)
+
+Choose **one** area from your year. Make a line plot of `pm25` over
+`date` for that area, and add a second layer of **red points** only on
+the days above 75.
+
+```{r}
+#| label: q2
+
+one_area <- pm_my |> filter(area_id == "chang_phueak")
+
+ggplot(one_area, aes(x = date, y = pm25)) +
+  geom_line() +
+  geom_point(data = filter(one_area, pm25 > 75), color = "red") +
+  labs(title = paste("Daily PM2.5, chang_phueak,", my_year),
+       x = "Date", y = "PM2.5 (µg/m³)")
+```
+
+**Answer:** `"red"` อยู่**นอก** `aes()` เพราะเป็นการ**กำหนด (setting)** สีคงที่ให้ทุกจุด ไม่ได้จับคู่ (mapping) สีกับตัวแปรในข้อมูล
+
+------------------------------------------------------------------------
+
+## Q3. Facets (1 point)
+
+Plot `pm25` over `date` for **all areas** of your year, one panel per
+area. Add a dashed horizontal line at 37.5.
+
+```{r}
+#| label: q3
+
+ggplot(pm_my, aes(x = date, y = pm25)) +
+  geom_line(na.rm = TRUE) +
+  geom_hline(yintercept = 37.5, linetype = "dashed") +
+  facet_wrap(~ area_id, ncol = 1) +
+  labs(x = "Date", y = "PM2.5 (µg/m³)")
+```
+
+**Answer:** `chang_phueak` ดูแย่ที่สุด เพราะค่าสูงและมีจุดพุ่งสูงสุดของปี ส่วน `suthep` ดูดีที่สุด เพราะเส้นอยู่ต่ำกว่าพื้นที่อื่นโดยรวม ทั้งนี้ `suthep` และ `chang_khoeng` ไม่มีข้อมูลเดือนมกราคม จึงต้องเปรียบเทียบอย่างระมัดระวัง
+
+------------------------------------------------------------------------
+
+## Q4. Levels by area (1 point)
+
+Make a bar chart with **one bar per area** (areas on the y axis) that
+shows the **share** of days at each `level`. Use the official colors
+with `scale_fill_manual(values = level_colors)`. Leave out the days with
+no measurement.
+
+```{r}
+#| label: q4
+
+pm_my |>
+  filter(!is.na(pm25)) |>
+  ggplot(aes(y = area_id, fill = level)) +
+  geom_bar(position = "fill") +
+  scale_fill_manual(values = level_colors) +
+  labs(x = "Share of measured days", y = "Area", fill = "Level")
+
+pm_my |>
+  filter(!is.na(pm25)) |>
+  summarize(share_red = mean(pm25 > 75), .by = area_id) |>
+  arrange(desc(share_red))
+```
+
+**Answer:** `chang_phueak` มีสัดส่วนวันสีแดงมากที่สุด (ประมาณ 19.2%) แต่สูงกว่า `chang_khoeng` (ประมาณ 19.0%) เพียงเล็กน้อย
+
+------------------------------------------------------------------------
+
+## Q5. Variation (1 point)
+
+Make a histogram of `pm25` for your year (all areas). Try at least two
+values of `binwidth` and keep the one you think is best.
+
+```{r}
+#| label: q5
+
+ggplot(pm_my, aes(x = pm25)) +
+  geom_histogram(binwidth = 25, boundary = 0, color = "white", na.rm = TRUE) +
+  labs(title = "binwidth = 25", x = "PM2.5 (µg/m³)", y = "Days")
+
+# binwidth = 10 shows the shape better, so I keep this one
+ggplot(pm_my, aes(x = pm25)) +
+  geom_histogram(binwidth = 10, boundary = 0, color = "white", na.rm = TRUE) +
+  labs(title = "binwidth = 10", x = "PM2.5 (µg/m³)", y = "Days")
+
+med_pm <- median(pm_my$pm25, na.rm = TRUE)
+mean_pm <- mean(pm_my$pm25, na.rm = TRUE)
+```
+
+**Answer:** ค่ามัธยฐานคือ `r round(med_pm, 1)` และค่าเฉลี่ยคือ `r round(mean_pm, 1)` µg/m³ ค่าเฉลี่ยมากกว่ามัธยฐานเพราะฮิสโทแกรม**เบ้ขวา** คือวันส่วนใหญ่มีค่าต่ำถึงปานกลาง แต่มีบางวันที่ค่าสูงมาก (หางยาวไปทางขวา) ซึ่งดึงค่าเฉลี่ยให้สูงขึ้น ส่วนมัธยฐานได้รับผลจากค่าเหล่านี้น้อย
+
+------------------------------------------------------------------------
+
+## Q6. A categorical and a numerical variable (1 point)
+
+Make boxplots of `pm25` by area, with the areas **ordered by their
+median** (`fct_reorder()`). Put the areas on the y axis.
+
+```{r}
+#| label: q6
+
+pm_my |>
+  filter(!is.na(pm25)) |>
+  ggplot(aes(x = pm25,
+                  y = fct_reorder(area_id, pm25, .fun = median))) +
+  geom_boxplot() +
+  labs(x = "PM2.5 (µg/m³)", y = "Area (ordered by median)")
+```
+
+**Answer:** พื้นที่ที่มีค่ามัธยฐานสูงที่สุดคือ `chang_phueak`
+
+------------------------------------------------------------------------
+
+## Q7. Two categorical variables (1 point)
+
+Make a tile plot (`geom_tile()`) with **month** on the x axis, **area**
+on the y axis, and the **proportion** of measured days above 37.5 as the
+fill.
+
+*Hint:* summarise first with `mean(pm25 > 37.5, na.rm = TRUE)` and
+`.by = c(month, area_id)`.
+
+```{r}
+#| label: q7
+
+pm_my |>
+  summarize(prop_high = mean(pm25 > 37.5, na.rm = TRUE),
+            .by = c(month, area_id)) |>
+  ggplot(aes(x = factor(month), y = area_id, fill = prop_high)) +
+  geom_tile() +
+  scale_fill_gradient(low = "white", high = "red", limits = c(0, 1)) +
+  labs(x = "Month", y = "Area", fill = "Share > 37.5")
+```
+
+**Answer:** เดือนเมษายน (เดือน 4) แย่ที่สุด โดยมีสัดส่วนวันที่เกิน 37.5 µg/m³ สูงที่สุดในทั้ง 4 พื้นที่
+
+------------------------------------------------------------------------
+
+## Q8. Two numerical variables (1 point)
+
+1.  Use `pivot_wider()` to make one column per area (one row per date).
+2.  Choose **two areas** and make a scatterplot of one against the
+    other. Add the line y = x with `geom_abline()`.
+
+```{r}
+#| label: q8
+
+pm_wide <- pm_my |>
+  select(date, area_id, pm25) |>
+  pivot_wider(names_from = area_id, values_from = pm25)
+
+ggplot(pm_wide, aes(x = chang_khoeng, y = chang_phueak)) +
+  geom_point(na.rm = TRUE) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  coord_equal() +
+  labs(x = "chang_khoeng PM2.5 (µg/m³)", y = "chang_phueak PM2.5 (µg/m³)")
+
+r_two <- cor(pm_wide$chang_khoeng, pm_wide$chang_phueak, use = "complete.obs")
+```
+
+**Answer:** ค่าสหสัมพันธ์ระหว่าง `chang_khoeng` กับ `chang_phueak` คือ `r round(r_two, 2)` จุดมีแนวโน้มไปทางเดียวกัน แต่หลายจุดอยู่ห่างจากเส้น y = x โดยส่วนใหญ่อยู่เหนือเส้น โดยเฉพาะวันที่ฝุ่นสูง แสดงว่าสองพื้นที่มักมีฝุ่นสูงและต่ำในช่วงเดียวกัน แต่ `chang_phueak` มักมีค่าสูงกว่า `chang_khoeng` ค่าสหสัมพันธ์สูงจึงไม่ได้หมายความว่าค่าของสองพื้นที่เท่ากัน
+
+------------------------------------------------------------------------
+
+## Q9. Missing values (2 points)
+
+Some days have no PM2.5 value (`NA`). In Week 4 (section 2.3) we saw
+that missing days are not spread evenly. Check your year.
+
+1.  Count the missing days for each area and month:
+    `summarize(n_missing = sum(is.na(pm25)), .by = c(area_id, month))`.
+    Show the result as a tile plot (x = month, y = area, fill =
+    `n_missing`).
+
+```{r}
+#| label: q9-count
+
+missing <- pm_my |>
+  summarize(n_missing = sum(is.na(pm25)), .by = c(area_id, month))
+
+ggplot(missing, aes(x = factor(month), y = area_id, fill = n_missing)) +
+  geom_tile() +
+  scale_fill_gradient(low = "grey90", high = "darkblue") +
+  labs(x = "Month", y = "Area", fill = "Missing days")
+```
+
+2.  Find the area with the most missing days. Compare the **median**
+    PM2.5 of the month where most of its missing days are (all areas)
+    with the median of the whole year.
+
+```{r}
+#| label: q9-compare
+
+# area with the most missing days
+missing |>
+  summarize(total = sum(n_missing), .by = area_id) |>
+  arrange(desc(total))
+
+# median of May (all areas) compared with the whole year
+med_may <- median(pm_my$pm25[pm_my$month == 5], na.rm = TRUE)
+med_year <- median(pm_my$pm25, na.rm = TRUE)
+c(May = med_may, whole_year = med_year)
+```
+
+**Answer:** ปีนี้มีวันที่ค่าหายรวม `r sum(is.na(pm_my$pm25))` วัน พื้นที่ที่หายมากที่สุดคือ `chang_khoeng` และส่วนใหญ่อยู่ในเดือน 5 (พฤษภาคม)
+
+ถ้าคำนวณค่าเฉลี่ยของพื้นที่นี้ด้วย `na.rm = TRUE` ผลลัพธ์น่าจะ**สูงเกินไป** เพราะวันที่หายส่วนใหญ่อยู่ในเดือนพฤษภาคมซึ่งอากาศค่อนข้างสะอาด (มัธยฐาน `r med_may` เทียบกับทั้งปี `r med_year`) ค่าเฉลี่ยจึงให้น้ำหนักกับวันที่ฝุ่นสูงมากกว่าความเป็นจริง
+
+นอกจากนี้ `chang_khoeng` ไม่มีแถวข้อมูลของเดือนมกราคมเลย ซึ่ง `is.na()` จะไม่นับ และเดือนมกราคมก็เป็นช่วงที่ค่าฝุ่นต่ำ จึงยิ่งมีแนวโน้มทำให้ค่าเฉลี่ยสูงเกินไป
+
+------------------------------------------------------------------------
